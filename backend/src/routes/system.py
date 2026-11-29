@@ -25,7 +25,24 @@ def health(session: Db):
 
 @router.get('/spec')
 def project_spec():
-    return {**PROJECT, 'columns': COLUMNS, 'parameters': PARAMETERS, 'example_options': EXAMPLE_OPTIONS}
+    return {
+        **PROJECT, 'columns': COLUMNS, 'parameters': PARAMETERS, 'example_options': EXAMPLE_OPTIONS,
+        'month_endpoints': {
+            'close': {
+                'path': '/api/months/{month}/close',
+                'body': {'request_key': 'shift-2026-11-close-1', 'effective_at': '2026-11-30T00:00:00+00:00',
+                         'settings': {}},
+                'note': '同一 request_key 重试返回原账，不重复冲补',
+            },
+            'correction': {
+                'path': '/api/months/{month}/corrections',
+                'body': {'run_id': 2, 'piece_id': 'FP-001-01', 'dress_run_id': 'DR-003',
+                         'effective_at': '2026-11-28T00:00:00+00:00'},
+                'note': '晚到批号更正，原月账照旧可查，下次关账冲补',
+            },
+            'history': {'path': '/api/months/{month}'},
+        },
+    }
 
 
 @router.get('/audit')

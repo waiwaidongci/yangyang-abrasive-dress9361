@@ -69,3 +69,21 @@ python3 -c 'import json,sys; print(json.dumps({"name":"验收回导台账","csv"
 7. 08:50，负责人在 `GET /api/audit` 核对导入、排队、执行、完成及复核状态。
 
 状态和角色集中在 `backend/src/constants/workflow.py`，由 API schema、服务和数据表引用。项目模型在 `backend/src/domain`，依次包含数据契约、演示采样、行校验、拟合、评估和业务决策。项目首次在容器数据库运行时由 `backend/migrations/bootstrap.py` 建表。用 `docker compose down` 停止，演示验收完成后可用 `docker compose down -v --remove-orphans` 移除演示卷。
+
+## 月度代价对比与关账
+
+单次运行的 `POST /api/runs` 只看本份台账，同一修整批可能在一份评估里留出、在另一份里训练，从而高估月度对比。月度账把当月**已签**评估合到一起，用一套规则避免跨评估泄漏：
+
+- 全月只选一次分组留出批，选中的留出批从**每一份**入账评估的训练集中剔除，绝不进入任何入账评估的训练集。
+- 每个留出批只归给一份评估，其首件全月只计入一次。
+- 加权与等权模型在同一次评估里用同样的训练行、同样的留出首件和同一代价口径（误放行代价 × 不合格放行候选数 + 未进入放行候选的合格件数），因此两者的月度成本可直接比较。
+- 只纳入同时含合格与不合格记录的已签评估，尽量多纳入。
+
+| 接口 | 作用 | 权限 |
+|---|---|---|
+| `POST /api/months/{month}/close` | 关账当月，生成加权对等权的代价账；同一 `request_key` 重试返回原账，不重复冲补 | 分析员及以上 |
+| `GET /api/months` | 已关账月份列表与最近一次关账 | 任意登录 |
+| `GET /api/months/{month}` | 该月全部关账版本与晚到更正，原月账始终可查 | 任意登录 |
+| `POST /api/months/{month}/corrections` | 登记晚到的批号更正 | 负责人 |
+
+关账请求体：`{"request_key": "...", "effective_at": "2026-11-20T00:00:00+00:00", "settings": {}}`。更正请求体：`{"run_id": 3, "piece_id": "FP-001-01", "dress_run_id": "DR-003", "effective_at": "..."}`。两者都按 `effective_at` 的生效先后生效，与请求到达顺序无关：晚到更正只影响生效时间不早于其后的关账；重开同一时刻的关账在状态未变时不记冲补。若晚到更正把首件并入已关账批次，原月账照旧保留，下次关账按重选的评估生成一条 `adjustment` 冲补，其 `changes` 为相对上一版的增量。

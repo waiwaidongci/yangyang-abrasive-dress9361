@@ -13,7 +13,7 @@ from .records import FirstPiece, parse_rows
 from .spec import FAIL, FEATURES, HARD_LIMITS, METHOD, PASS, PENDING, TITLE, validate_options
 
 
-def _summary(actual: list[bool], candidate: list[bool], false_pass_cost: float) -> dict:
+def cost_summary(actual: list[bool], candidate: list[bool], false_pass_cost: float) -> dict:
     false_passes = sum(failed and release for failed, release in zip(actual, candidate, strict=True))
     false_interventions = sum(not failed and not release for failed, release in zip(actual, candidate, strict=True))
     failures = sum(actual)
@@ -87,9 +87,9 @@ def analyze(rows: list[FirstPiece], options: dict) -> dict:
         policy_candidate = [item[decision_key] == RELEASE_CANDIDATE for item in holdout_items]
         routes = Counter(item[decision_key] for item in holdout_items)
         comparison[label] = {
-            "raw_sign": _summary(actual, raw_candidate, cost),
+            "raw_sign": cost_summary(actual, raw_candidate, cost),
             "triage": {
-                **_summary(actual, policy_candidate, cost),
+                **cost_summary(actual, policy_candidate, cost),
                 "hold": routes[HOLD],
                 "recheck": routes[RECHECK],
             },

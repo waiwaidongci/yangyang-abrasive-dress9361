@@ -22,11 +22,13 @@ class Partition:
     holdout_groups: list[str]
 
 
-def group_holdout(history: list[FirstPiece], fraction: float, seed: int) -> Partition:
-    """Preserve both labels on each side and approximate the mix of batch types."""
-    outcomes_by_group = defaultdict(set)
-    for row in history:
-        outcomes_by_group[row.dress_run_id].add(row.outcome)
+def select_groups(outcomes_by_group: dict[str, set[str]], fraction: float, seed: int) -> set[str]:
+    """Choose holdout groups so both sides keep both labels and approximate batch mix.
+
+    The allocator works purely on the labels each group carries, so the same rule
+    can be shared by a single-run split and by the month-level split that must
+    keep one holdout population for every booked evaluation.
+    """
     group_count = len(outcomes_by_group)
     if group_count < 2:
         raise ValueError("分组留出至少需要两个有最终结论的修整批次")
@@ -64,7 +66,15 @@ def group_holdout(history: list[FirstPiece], fraction: float, seed: int) -> Part
 
     _, allocation = min(feasible)
     rng = Random(seed)
-    held = {group for bucket, count in zip(buckets, allocation) for group in rng.sample(bucket, count)}
+    return {group for bucket, count in zip(buckets, allocation) for group in rng.sample(bucket, count)}
+
+
+def group_holdout(history: list[FirstPiece], fraction: float, seed: int) -> Partition:
+    """Preserve both labels on each side and approximate the mix of batch types."""
+    outcomes_by_group = defaultdict(set)
+    for row in history:
+        outcomes_by_group[row.dress_run_id].add(row.outcome)
+    held = select_groups(dict(outcomes_by_group), fraction, seed)
     train, holdout = [], []
     for row in history:
         destination = holdout if row.dress_run_id in held else train
